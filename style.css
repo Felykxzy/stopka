@@ -13,3 +13,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#14122b;touch-action:n
 #snd{position:fixed;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:20px;line-height:1;padding:0;cursor:pointer}
 #snd.off{opacity:.45}
 @media (prefers-reduced-motion:reduce){#m2{animation:none}}
+
+#ad{position:fixed;left:50%;top:max(15vh,calc(env(safe-area-inset-top) + 110px));height:min(58vh,calc((100vw - 40px) * 16 / 9));aspect-ratio:9/16;transform:translate(-50%,24px) scale(.94);opacity:0;pointer-events:none;border-radius:26px;overflow:hidden;box-shadow:0 0 0 2px rgba(94,242,255,.5),0 18px 70px rgba(255,79,216,.35),0 0 60px rgba(94,242,255,.25);transition:opacity .45s ease,transform .45s cubic-bezier(.2,.9,.3,1.2);display:block;-webkit-user-drag:none}
+#ad img{width:100%;height:100%;display:block;object-fit:cover;pointer-events:none}
+#ad.on{opacity:1;transform:translate(-50%,0) scale(1);pointer-events:auto}
+@media (prefers-reduced-motion:reduce){#ad{transition:opacity .2s}}

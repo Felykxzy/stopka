@@ -10,7 +10,7 @@
   }[LANG];
   var GW = 380, BH = 30, BASE = 210;
   var W = 0, H = 0, S = 1, DPR = 1, ox = 0;
-  var tower, mv, cuts, parts, texts, rings, score, best, streak, state, camY, camT, last, over_t, hue0, shake, flash, soundOn, ac, fresh;
+  var adT, tower, mv, cuts, parts, texts, rings, score, best, streak, state, camY, camT, last, over_t, hue0, shake, flash, soundOn, ac, fresh;
 
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) { } return null; }
   best = +ls("best") || 0; soundOn = ls("snd") !== "0";
@@ -30,7 +30,7 @@
     tower = [{ x: (GW - BASE) / 2, w: BASE, h: hueOf(0) }];
     cuts = []; parts = []; texts = []; rings = [];
     score = 0; streak = 0; camY = 0; camT = 0; shake = 0; flash = 0; over_t = 0;
-    state = "play"; spawn(); $("msg").classList.add("off");
+    state = "play"; spawn(); $("msg").classList.add("off"); clearTimeout(adT); $("ad").classList.remove("on");
     $("sc").textContent = "0";
     $("bs").textContent = best ? TX.best + " " + best : "";
   }
@@ -93,13 +93,14 @@
     var rec = score > best; if (rec) { best = score; ls("best", best); }
     $("m1").textContent = rec && score > 0 ? TX.rec : TX.over;
     $("m2").textContent = TX.again; $("msg").classList.remove("off");
+    clearTimeout(adT); adT = setTimeout(function () { if (state === "over") $("ad").classList.add("on"); }, 900);
     $("bs").textContent = TX.best + " " + best;
     tone(220, .5, "sawtooth", .1, 55); vib([30, 40, 60]); shake = 8;
   }
 
   var hold = false;
   function press(e) {
-    if (e.target && e.target.id === "snd") return;
+    if (e.target && e.target.closest && e.target.closest("#snd,#ad")) return;
     e.preventDefault(); if (hold) return; hold = true; drop();
   }
   cv.addEventListener("pointerdown", press); document.body.addEventListener("pointerdown", press);
