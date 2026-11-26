@@ -124,6 +124,7 @@
     texts.forEach(function (t) { t.l -= dt * .9; }); texts = texts.filter(function (t) { return t.l > 0; });
     rings.forEach(function (r) { r.l -= dt * 2.2; }); rings = rings.filter(function (r) { return r.l > 0; });
     shake *= Math.pow(.001, dt); flash *= Math.pow(.02, dt);
+    tm += dt; bgAlt += (tower.length - 1 - bgAlt) * Math.min(1, dt * .45);
     camT = Math.max(0, tower.length - 7);
     camY += (camT - camY) * Math.min(1, dt * 5);
   }
@@ -144,21 +145,9 @@
   }
   function draw() {
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    var hb = (hue0 + score * 3) % 360;
-    var g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, "hsl(" + hb + ",55%,16%)"); g.addColorStop(1, "hsl(" + (hb + 50) % 360 + ",60%,30%)");
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    drawBG();
     ctx.save();
     if (shake > .2) ctx.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
-    // звёзды, уходящие вниз при подъёме камеры
-    ctx.fillStyle = "rgba(255,255,255,.5)";
-    for (var k = 0; k < 40; k++) {
-      var sx = ((k * 97) % 100) / 100 * W, sy = (((k * 53) % 100) / 100 * H + camY * 14 * (.3 + (k % 3) * .3)) % H;
-      ctx.fillRect(sx, sy, 1.5 + k % 2, 1.5 + k % 2);
-    }
-    // земля
-    var gy = py(0) + BH * S;
-    if (gy < H) { ctx.fillStyle = "rgba(0,0,0,.28)"; ctx.fillRect(0, gy, W, H - gy); }
     tower.forEach(function (b, i) { if (py(i) < H + 40 && py(i) > -60) block(b.x, i, b.w, b.h); });
     if (state === "play") block(mv.x, mv.i, mv.w, mv.h);
     cuts.forEach(function (c) {
@@ -178,12 +167,143 @@
     ctx.restore();
     if (flash > .02) { ctx.fillStyle = "rgba(255,255,255," + flash * .35 + ")"; ctx.fillRect(0, 0, W, H); }
   }
+
+  // ---------- Небо: плавно меняется с высотой ----------
+  // Ключевые точки по высоте башни. Между ними всё перетекает без скачков.
+  var KF = [
+    { a: 0,   t: [212, 62, 40], b: [22, 88, 70],  sun: 1,  cl: 1,  st: .08, mo: 0,  au: 0,  ne: 0,  pl: 0,  mt: 1 },
+    { a: 14,  t: [262, 56, 30], b: [338, 78, 56], sun: .9, cl: .85, st: .3, mo: 0,  au: 0,  ne: 0,  pl: 0,  mt: 1 },
+    { a: 30,  t: [244, 58, 14], b: [266, 56, 32], sun: 0,  cl: .25, st: .85, mo: .8, au: .15, ne: 0, pl: 0,  mt: .8 },
+    { a: 48,  t: [226, 62, 10], b: [172, 62, 24], sun: 0,  cl: 0,  st: 1,  mo: .9, au: 1,  ne: .15, pl: 0,  mt: .35 },
+    { a: 68,  t: [256, 62, 8],  b: [286, 56, 22], sun: 0,  cl: 0,  st: 1,  mo: .3, au: .35, ne: .8, pl: .7, mt: 0 },
+    { a: 96,  t: [276, 66, 9],  b: [322, 62, 26], sun: 0,  cl: 0,  st: 1,  mo: 0,  au: 0,  ne: 1,  pl: 1,  mt: 0 },
+    { a: 130, t: [204, 72, 8],  b: [242, 62, 24], sun: 0,  cl: 0,  st: 1,  mo: 0,  au: 0,  ne: 1,  pl: .6, mt: 0 }
+  ];
+  var bgAlt = 0, tm = 0, shoot = null, nextShoot = 4;
+  function sm(t) { return t * t * (3 - 2 * t); }
+  function mixv(p, q, t) { return p + (q - p) * t; }
+  function sky(alt) {
+    var i = 0; while (i < KF.length - 2 && alt > KF[i + 1].a) i++;
+    var A = KF[i], B = KF[i + 1], t = sm(Math.max(0, Math.min(1, (alt - A.a) / (B.a - A.a))));
+    var o = { t: [], b: [] };
+    for (var k = 0; k < 3; k++) { o.t[k] = mixv(A.t[k], B.t[k], t); o.b[k] = mixv(A.b[k], B.b[k], t); }
+    ["sun", "cl", "st", "mo", "au", "ne", "pl", "mt"].forEach(function (n) { o[n] = mixv(A[n], B[n], t); });
+    return o;
+  }
+  function hsl(c, a) { return "hsla(" + c[0].toFixed(1) + "," + c[1].toFixed(1) + "%," + c[2].toFixed(1) + "%," + (a == null ? 1 : a) + ")"; }
+  // экранная высота слоя: level — «этаж» в мире, f — параллакс (дальше = меньше двигается)
+  function ly(level, f) { return H * GROUND - (level - camY * f + 1) * BH * S; }
+  // слой, который появляется у высоты A: там он на доле pos экрана, потом плывёт вниз медленнее башни
+  function ly2(pos, A, f) { return H * pos + (camY - A) * f * BH * S; }
+  function glow(x, y, r, col, a) {
+    var g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "hsla(" + col + "," + a + ")"); g.addColorStop(1, "hsla(" + col + ",0)");
+    ctx.fillStyle = g; ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  function rnd(i) { var x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+  function drawBG() {
+    var k = sky(bgAlt), u = Math.min(W, H);
+    var g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, hsl(k.t)); g.addColorStop(1, hsl(k.b));
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    // туманности
+    if (k.ne > .02) {
+      var nb = [[.25, 340, 80, 55, 1], [.72, 275, 80, 55, 2], [.5, 190, 75, 50, 3]];
+      nb.forEach(function (n, j) {
+        var x = W * (n[0] + Math.sin(tm * .05 + j * 2) * .06), y = ly2(.2 + j * .22, 62 + j * 16, .22) + Math.cos(tm * .04 + j) * 20 * S;
+        glow(x, y, u * (.7 + j * .12), n[1] + "," + n[2] + "%," + n[3] + "%", k.ne * .26);
+      });
+    }
+    // солнце
+    if (k.sun > .02) {
+      var sx = W * .68, sy = H * (.5 + Math.min(bgAlt, 30) * .0125) - bgAlt * .0;
+      glow(sx, sy, u * .75, "34,100%,70%", k.sun * .5);
+      ctx.fillStyle = "hsla(42,100%,86%," + k.sun + ")"; ctx.beginPath(); ctx.arc(sx, sy, u * .085, 0, 6.283); ctx.fill();
+    }
+    // звёзды
+    if (k.st > .02) {
+      for (var i = 0; i < 70; i++) {
+        var f = .12 + rnd(i + 5) * .35, sxx = rnd(i) * W, syy = ((rnd(i + 99) * H * 1.6 + camY * BH * S * f * 2.2) % (H * 1.1)) - H * .05;
+        var tw = .55 + .45 * Math.sin(tm * (1 + rnd(i + 3) * 2) + i), sz = (.8 + rnd(i + 17) * 1.8) * (DPR > 1 ? 1 : 1.1);
+        ctx.fillStyle = "rgba(255,255,255," + (k.st * tw * (.35 + rnd(i + 8) * .65)) + ")";
+        ctx.fillRect(sxx, syy, sz, sz);
+      }
+    }
+    // падающая звезда
+    if (k.st > .5 && state !== "over") {
+      if (!shoot && tm > nextShoot) { shoot = { x: W * (.3 + Math.random() * .6), y: H * (.05 + Math.random() * .25), l: 1 }; nextShoot = tm + 5 + Math.random() * 7; }
+    }
+    if (shoot) {
+      shoot.l -= .02; shoot.x -= W * .012; shoot.y += H * .006;
+      var gg = ctx.createLinearGradient(shoot.x, shoot.y, shoot.x + 80 * S, shoot.y - 40 * S);
+      gg.addColorStop(0, "rgba(255,255,255," + shoot.l + ")"); gg.addColorStop(1, "rgba(255,255,255,0)");
+      ctx.strokeStyle = gg; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(shoot.x, shoot.y); ctx.lineTo(shoot.x + 80 * S, shoot.y - 40 * S); ctx.stroke();
+      if (shoot.l <= 0) shoot = null;
+    }
+    // луна
+    if (k.mo > .02) {
+      var mx = W * .24, my = ly2(.2, 33, .4), mr = u * .06;
+      glow(mx, my, mr * 5, "215,60%,80%", k.mo * .22);
+      ctx.fillStyle = "hsla(48,40%,92%," + k.mo + ")"; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 6.283); ctx.fill();
+      ctx.fillStyle = "hsla(230,30%,70%," + k.mo * .28 + ")";
+      ctx.beginPath(); ctx.arc(mx - mr * .3, my - mr * .2, mr * .22, 0, 6.283); ctx.arc(mx + mr * .35, my + mr * .3, mr * .16, 0, 6.283); ctx.fill();
+    }
+    // северное сияние
+    if (k.au > .02) {
+      for (var r = 0; r < 3; r++) {
+        var base = ly2(.22 + r * .06, 50 + r * 4, .55), col = [150, 175, 285][r], aa = k.au * (.34 - r * .07);
+        var ag = ctx.createLinearGradient(0, base - 60 * S, 0, base + 190 * S);
+        ag.addColorStop(0, "hsla(" + col + ",90%,65%,0)"); ag.addColorStop(.25, "hsla(" + col + ",90%,62%," + aa + ")"); ag.addColorStop(1, "hsla(" + col + ",90%,55%,0)");
+        ctx.fillStyle = ag;
+        for (var x = 0; x < W; x += 7) {
+          var yy = base + Math.sin(x * .011 + tm * .45 + r * 2) * 38 * S + Math.sin(x * .027 + tm * .8 + r) * 14 * S;
+          ctx.fillRect(x, yy - 20 * S, 7.5, 210 * S);
+        }
+      }
+    }
+    // планеты
+    if (k.pl > .02) {
+      var px1 = W * .72, py1 = ly2(.3, 76, .45), pr = u * .13;
+      ctx.save(); ctx.globalAlpha = k.pl;
+      var pg = ctx.createRadialGradient(px1 - pr * .4, py1 - pr * .4, pr * .1, px1, py1, pr);
+      pg.addColorStop(0, "hsl(32,85%,70%)"); pg.addColorStop(.6, "hsl(14,70%,48%)"); pg.addColorStop(1, "hsl(300,50%,22%)");
+      ctx.fillStyle = pg; ctx.beginPath(); ctx.arc(px1, py1, pr, 0, 6.283); ctx.fill();
+      ctx.strokeStyle = "hsla(45,80%,80%,.55)"; ctx.lineWidth = pr * .12; ctx.beginPath(); ctx.ellipse(px1, py1, pr * 1.7, pr * .42, -.35, 0, 6.283); ctx.stroke();
+      ctx.beginPath(); ctx.arc(px1, py1, pr, .1, 3.0); ctx.fillStyle = pg; ctx.fill();
+      var qx = W * .18, qy = ly2(.22, 98, .4), qr = u * .05, qg = ctx.createRadialGradient(qx - qr * .3, qy - qr * .3, 1, qx, qy, qr);
+      qg.addColorStop(0, "hsl(190,80%,75%)"); qg.addColorStop(1, "hsl(220,60%,25%)");
+      ctx.fillStyle = qg; ctx.beginPath(); ctx.arc(qx, qy, qr, 0, 6.283); ctx.fill();
+      ctx.restore();
+    }
+    // облака
+    if (k.cl > .02) {
+      for (var c = 0; c < 7; c++) {
+        var cx = ((rnd(c + 40) * W * 1.4 + tm * (5 + c * 1.5)) % (W * 1.4)) - W * .2, cy = ly2(.55, 3 + c * 5.2, .6);
+        if (cy < -60 || cy > H + 60) continue;
+        var cw = u * (.16 + rnd(c + 7) * .12), warm = bgAlt < 22 ? 30 : 280;
+        ctx.fillStyle = "hsla(" + warm + ",70%,88%," + k.cl * .35 + ")";
+        for (var q = 0; q < 4; q++) { ctx.beginPath(); ctx.ellipse(cx + (q - 1.5) * cw * .32, cy + (q % 2) * 3 * S, cw * .26, cw * .11, 0, 0, 6.283); ctx.fill(); }
+      }
+    }
+    // горы у земли (уходят вниз, когда башня растёт)
+    if (k.mt > .02) {
+      for (var L = 0; L < 2; L++) {
+        var gb = ly(L ? 0.2 : 1.1, L ? 1 : .7), col2 = [k.b[0] - 10, Math.min(70, k.b[1]), Math.max(6, k.b[2] * (L ? .4 : .62))];
+        ctx.fillStyle = hsl(col2, k.mt * (L ? 1 : .8)); ctx.beginPath(); ctx.moveTo(0, H + 4);
+        for (var x2 = 0; x2 <= W + 20; x2 += 20) ctx.lineTo(x2, gb - (Math.sin(x2 * .012 + L * 3) * 26 + Math.sin(x2 * .031 + L) * 12 + 36 + L * -10) * S);
+        ctx.lineTo(W, H + 4); ctx.closePath(); ctx.fill();
+      }
+    }
+    // земля
+    var gy = ly(0, 1) + BH * S;
+    if (gy < H) { ctx.fillStyle = "rgba(6,4,18,.55)"; ctx.fillRect(0, gy, W, H - gy); }
+  }
   function loop(ts) {
     var dt = last ? Math.min(.05, (ts - last) / 1000) : 0; last = ts;
     step(dt); draw(); requestAnimationFrame(loop);
   }
   reset(); $("m1").textContent = TX.hint; $("m2").textContent = ""; $("msg").classList.remove("off");
-  window.__stopka = { get state() { return state; }, get score() { return score; }, get tower() { return tower; }, get mv() { return mv; }, drop: drop };
+  window.__stopka = { fill: function (n) { var t = tower[tower.length - 1]; for (var i = 0; i < n; i++) tower.push({ x: t.x, w: t.w, h: hueOf(tower.length) }); score = tower.length - 1; bgAlt = score; camY = Math.max(0, tower.length - 7); spawn(); $("sc").textContent = score; },  get state() { return state; }, get score() { return score; }, get tower() { return tower; }, get mv() { return mv; }, drop: drop };
   requestAnimationFrame(loop);
   if ("serviceWorker" in navigator && /^http/.test(location.protocol)) navigator.serviceWorker.register("sw.js").catch(function () { });
 })();
