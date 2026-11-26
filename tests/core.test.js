@@ -1,0 +1,10 @@
+const C=require("../core.js"),a=require("assert");
+const top={x:100,w:200};
+a.ok(C.place(top,{x:101,w:200}).perfect,"идеально в допуске");
+a.deepStrictEqual(C.place(top,{x:100,w:200}).block,{x:100,w:200});
+let r=C.place(top,{x:140,w:200});a.deepStrictEqual(r.block,{x:140,w:160});a.deepStrictEqual(r.cut,{x:300,w:40},"обрезок справа");
+r=C.place(top,{x:60,w:200});a.deepStrictEqual(r.block,{x:100,w:160});a.deepStrictEqual(r.cut,{x:60,w:40},"обрезок слева");
+a.ok(C.place(top,{x:300,w:200}).miss&&C.place(top,{x:-100,w:200}).miss,"промах");
+a.strictEqual(C.grow(150,210,2),150);a.ok(C.grow(150,210,5)>150&&C.grow(205,210,9)===210);
+a.ok(C.speed(0)<C.speed(20)&&C.speed(1000)<=1.9);
+console.log("core OK");
