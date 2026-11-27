@@ -100,7 +100,7 @@
 
   var hold = false;
   function press(e) {
-    if (e.target && e.target.closest && e.target.closest("#snd,#ad,#adc")) return;
+    if (e.target && e.target.closest && e.target.closest("#snd,#ad,#adc,#hubb")) return;
     e.preventDefault(); if (hold) return; hold = true; drop();
   }
   cv.addEventListener("pointerdown", press); document.body.addEventListener("pointerdown", press);

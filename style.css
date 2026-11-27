@@ -33,3 +33,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:#14122b;touch-action:n
 @keyframes adt{to{background-position:200% 0}}
 @keyframes adb{50%{transform:scale(1.08)}}
 @media (prefers-reduced-motion:reduce){#adc,#adc::before,#adc .f,#adc b,#adc span{animation:none}}
+
+#hubb{display:none}
+[data-hub] #hubb{display:flex;align-items:center;position:fixed;right:calc(max(14px,env(safe-area-inset-right)) + 54px);top:max(14px,env(safe-area-inset-top));height:44px;padding:0 16px;border-radius:99px;background:rgba(255,255,255,.14);color:#fff;font:800 14px/1 -apple-system,"Segoe UI",Roboto,sans-serif;text-decoration:none;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:3}
